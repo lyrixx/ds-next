@@ -80,6 +80,8 @@ jobs:
               run: |
                   set -e
                   shopt -s dotglob
+                  # The manifest of the docker-starter package, which `castor init` removes
+                  rm composer.json
                   mv application/* .
                   rmdir application
                   printf '%s\n' .castor .github .home infrastructure tools >> .dockerignore
