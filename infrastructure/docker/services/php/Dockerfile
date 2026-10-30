@@ -114,13 +114,17 @@ RUN mkdir -p /etc/service/nginx/supervise /etc/service/php-fpm/supervise \
 
 COPY php/mods-available/ /etc/php/${PHP_VERSION}/mods-available/
 RUN phpenmod app-default \
-    && phpenmod -s fpm app-fpm
+    && phpenmod -s fpm app-fpm \
+    && phpenmod app-project
 
 EXPOSE 8080
 
 CMD ["runsvdir", "-P", "/etc/service"]
 
 FROM php-base AS worker
+
+COPY php/mods-available/ /etc/php/${PHP_VERSION}/mods-available/
+RUN phpenmod app-project
 
 FROM php-base AS builder
 
@@ -219,7 +223,8 @@ COPY php/mods-available/ /etc/php/${PHP_VERSION}/mods-available/
 RUN mkdir -p /var/log/php \
     && chmod 777 /var/log/php \
     && phpenmod app-default \
-    && phpenmod app-builder
+    && phpenmod app-builder \
+    && phpenmod app-project
 
 ARG APP_PATH
 WORKDIR ${APP_PATH}
@@ -298,7 +303,8 @@ COPY php/fpm/php-fpm.conf /etc/php/${PHP_VERSION}/fpm/php-fpm.conf
 COPY php/mods-available/ /etc/php/${PHP_VERSION}/mods-available/
 RUN phpenmod app-default \
     && phpenmod -s fpm app-fpm \
-    && phpenmod app-prod
+    && phpenmod app-prod \
+    && phpenmod app-project
 
 RUN groupadd -g 1000 app \
     && useradd -M -u 1000 -g 1000 -s /bin/false app \
