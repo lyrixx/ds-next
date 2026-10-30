@@ -180,9 +180,12 @@ RUN cat >> /etc/bash.bashrc <<'EOF'
 PS1='\[\e[01;33m\]$([ "$EUID" = 0 ] && echo root || echo builder) \[\e[00;32m\]\w\[\e[0m\] '
 EOF
 
-# Config
+# Config. The logs of app-builder.ini go to /var/log/php, writable by the host user
+# the container runs as
 COPY php/mods-available/ /etc/php/${PHP_VERSION}/mods-available/
-RUN phpenmod app-default \
+RUN mkdir -p /var/log/php \
+    && chmod 777 /var/log/php \
+    && phpenmod app-default \
     && phpenmod app-builder
 
 ARG APP_PATH
