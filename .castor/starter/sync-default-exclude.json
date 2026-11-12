@@ -1,0 +1,20 @@
+[
+    ".castor/init.php",
+    ".castor/starter/sync-default-exclude.json",
+    ".castor/starter/sync-project-files.json",
+    ".castor/test/",
+    ".github/dependabot.yml",
+    ".php-cs-fixer.php",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.dist.md",
+    "README.md",
+    "application/",
+    "castor.php",
+    "composer.json",
+    "doc/",
+    "phpstan.neon",
+    "tools/*/composer.lock"
+]

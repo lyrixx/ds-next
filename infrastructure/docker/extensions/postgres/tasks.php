@@ -1,5 +1,8 @@
 <?php
 
+// The tasks of the postgres extension (see README.md), imported by .castor/starter/index.php
+// and updated by "castor starter:sync".
+
 namespace postgres;
 
 use Castor\Attribute\AsArgsAfterOptionEnd;
@@ -24,7 +27,8 @@ use function docker\docker_compose_exec;
 #[AsTask(description: 'Connect to the PostgreSQL database', aliases: ['postgres', 'pg'])]
 function client(#[AsArgsAfterOptionEnd] array $params = []): int
 {
-    $command = ['psql', '-U', 'app', 'app'];
+    // The user and the database of the container, which a project may change
+    $command = ['sh', '-c', 'exec psql -U "$POSTGRES_USER" "${POSTGRES_DB:-$POSTGRES_USER}" "$@"', 'psql'];
 
     if (!$params) {
         io()->title('Connecting to the PostgreSQL database');

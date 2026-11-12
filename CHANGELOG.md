@@ -10,6 +10,32 @@
   * Add a `test` context
   * Add a `prod` context to build, run and push production images
   * `castor docker:push --tag=...` also pushes the images
+  * Add the `app_dir` variable to move the application directory (or use the root of the repository)
+  * Add the `http_port` variable, the port of the `prod` context
+  * The `prod` context picks the optional `docker-compose.prod.override.yml` file
+  * Load the committed compose files of the project, `docker-compose.project.yml` and `docker-compose.prod.project.yml`
+  * Add the `php_extensions` variable, to install PHP extensions without editing the Dockerfile
+  * Add the `system_packages` and `builder_system_packages` variables, to install Debian packages without editing the Dockerfile
+  * Add the `nodejs` variable, to pick the version of Node.js, or not to install it
+  * Add the `writable_dirs` variable, the directories the production image lets the application write in
+  * Add `castor test:starter` to test the castor tasks shared with the projects
+  * Move the castor tasks shared with the projects to `.castor/starter/`, which
+    can be installed as a Castor remote package (`jolicode/docker-starter`)
+  * Add `castor starter:sync` to update the files coming from docker-starter in
+    a project (CI workflows included), with a 3-way merge
+  * Move PostgreSQL to an extension, and add the `mariadb`, `redis`, `rabbitmq`,
+    `meilisearch`, `mailpit`, `cron` and `demo` extensions, added to a project with
+    `castor starter:add` and updated by `castor starter:sync`
+  * Add the `elasticsearch`, `clickhouse`, `mercure`, `gotenberg`, `chrome`,
+    `varnish` and `redirectionio` extensions (`castor chrome` is replaced by the
+    `chrome` extension); the reverse proxies of the extensions are chained in
+    front of nginx
+  * `castor starter:sync` creates the files of the project that docker-starter adds
+    (e.g. `app-project.ini`), then never changes them
+  * Add the `php_server` variable, to run PHP with FrankenPHP instead of nginx and php-fpm
+  * Add the `starter-sync` workflow, which opens a pull request every week with
+    `castor starter:sync`, and the `.github/actions/setup` composite action, with
+    the steps shared by the jobs of the CI
 * Services
   * Upgrade Traefik from v2.7 to v3.0
   * Upgrade to PostgreSQL v18
@@ -20,8 +46,12 @@
   * Add support for PHP 8.4, 8.5
   * Add support for pie
   * Add some PHP tooling (PHP-CS-Fixer, PHPStan, Twig-CS-Fixer)
+  * Add `castor qa:lint`: the YAML and Twig linters of Symfony, and the Doctrine mapping validation
+  * `castor qa:install` and `castor qa:update` handle every tool of `tools/`
   * Update Composer to version 2.8
   * Require a minimal patch version of PHP, to force the upgrade after a security release
+  * Add `app-project.ini`, the PHP settings of the project, in every image
+  * Add `nginx/project.conf`, the nginx directives of the project
 * Builder
   * Update NodeJS to version 20.x LTS
   * Add support for autocomplete (composer & symfony)

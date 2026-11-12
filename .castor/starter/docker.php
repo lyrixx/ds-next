@@ -1,5 +1,7 @@
 <?php
 
+// Shared by docker-starter with its projects: change it in docker-starter, never in a project (see index.php).
+
 namespace docker;
 
 use Castor\Attribute\AsArgsAfterOptionEnd;
@@ -51,7 +53,7 @@ function about(): void
     io()->section('Available URLs for this project:');
 
     if (!has_router()) {
-        io()->listing([\sprintf('http://127.0.0.1:%s', getenv('HTTP_PORT') ?: '8000')]);
+        io()->listing([\sprintf('http://127.0.0.1:%s', get_http_port())]);
 
         return;
     }
@@ -110,9 +112,11 @@ function build(
     $command = [
         '--profile', $profile ?: '*',
         'build',
-        '--build-arg', 'PHP_VERSION=' . variable('php_version'),
-        '--build-arg', 'PROJECT_NAME=' . variable('project_name'),
     ];
+    foreach (get_build_args(context()) as $name => $value) {
+        $command[] = '--build-arg';
+        $command[] = "{$name}={$value}";
+    }
 
     if ($service) {
         docker_compose([...$command, $service]);
@@ -244,7 +248,8 @@ function stop(
         $command[] = $service;
     }
 
-    docker_compose($command, profiles: $profiles);
+    // All the profiles by default: the workers too
+    docker_compose($command, profiles: $profiles ?: ['*']);
 }
 
 /**
@@ -398,7 +403,7 @@ function generate_certificates(
         return;
     }
 
-    run(['infrastructure/docker/services/router/generate-ssl.sh'], context: context()->withQuiet());
+    run(['infrastructure/docker/services/router/generate-ssl.sh', variable('root_domain'), ...variable('extra_domains')], context: context()->withQuiet());
 
     io()->success('Successfully generated self-signed SSL certificates in infrastructure/docker/services/router/certs/*.pem.');
     io()->comment('Consider installing mkcert to generate locally trusted SSL certificates and run "castor docker:generate-certificates --force".');
@@ -461,6 +466,35 @@ function workers_stop(): void
 }
 
 /**
+ * The build arguments of the images, from the variables of castor.php (see the Dockerfile).
+ *
+ * @return array<string, string>
+ */
+function get_build_args(Context $c): array
+{
+    $args = [
+        'APP_PATH' => container_app_dir($c),
+        'BUILDER_SYSTEM_PACKAGES' => implode(' ', $c['builder_system_packages']),
+        'PHP_EXTENSIONS' => implode(' ', $c['php_extensions']),
+        'PHP_SERVER' => $c['php_server'],
+        'PHP_VERSION' => $c['php_version'],
+        'PROJECT_NAME' => $c['project_name'],
+        'SYSTEM_PACKAGES' => implode(' ', $c['system_packages']),
+        'WRITABLE_DIRS' => implode(' ', $c['writable_dirs']),
+    ];
+
+    // With true, the Dockerfile picks the version
+    if (false === $c['nodejs']) {
+        $args['NODEJS_VERSION'] = '';
+    } elseif (true !== $c['nodejs']) {
+        // The NodeSource repositories are named after the major version: "node_22.x"
+        $args['NODEJS_VERSION'] = str_contains((string) $c['nodejs'], '.') ? (string) $c['nodejs'] : "{$c['nodejs']}.x";
+    }
+
+    return $args;
+}
+
+/**
  * @return array<string, string>
  */
 function get_compose_environment(Context $c): array
@@ -468,7 +502,10 @@ function get_compose_environment(Context $c): array
     $domains = [$c['root_domain'], ...$c['extra_domains']];
     $domains = '`' . implode('`) || Host(`', $domains) . '`';
 
-    return [
+    $environment = [
+        'APP_DIR' => $c['app_dir'],
+        'APP_PATH' => container_app_dir($c),
+        'HTTP_PORT' => get_http_port($c),
         'PROJECT_NAME' => $c['project_name'],
         'PROJECT_ROOT_DOMAIN' => $c['root_domain'],
         'PROJECT_DOMAINS' => $domains,
@@ -476,6 +513,18 @@ function get_compose_environment(Context $c): array
         'PHP_VERSION' => $c['php_version'],
         'REGISTRY' => $c['registry'] ?? '',
     ];
+
+    // The router sends the requests of the application to the reverse proxies of the
+    // extensions, in the order of the extensions (e.g. redirectionio, then varnish), then
+    // to nginx: each proxy forwards to the next hop, its <SERVICE>_UPSTREAM variable
+    $proxies = $c['reverse_proxies'];
+    $hops = [...array_map(static fn (array $proxy) => "{$proxy['service']}:{$proxy['port']}", $proxies), 'frontend:8080'];
+    $environment['PROJECT_HTTP_SERVICE'] = $c['project_name'] . '-' . ($proxies[0]['service'] ?? 'frontend');
+    foreach ($proxies as $i => $proxy) {
+        $environment[strtoupper(str_replace('-', '_', $proxy['service'])) . '_UPSTREAM'] = $hops[$i + 1];
+    }
+
+    return $environment;
 }
 
 /**
@@ -635,6 +684,37 @@ function docker_exit_code(
 }
 
 /**
+ * Absolute path of the application directory on the host.
+ */
+function app_dir(?Context $c = null): string
+{
+    $c ??= context();
+
+    return rtrim($c['root_dir'] . '/' . $c['app_dir'], '/');
+}
+
+/**
+ * Path of the application directory inside the containers, where the repository is
+ * mounted (dev) or copied (production images) in /var/www.
+ */
+function container_app_dir(?Context $c = null): string
+{
+    $c ??= context();
+
+    return rtrim('/var/www/' . $c['app_dir'], '/');
+}
+
+/**
+ * Port published by the nginx container when there is no router (prod context).
+ */
+function get_http_port(?Context $c = null): string
+{
+    $c ??= context();
+
+    return (string) (getenv('HTTP_PORT') ?: $c['http_port']);
+}
+
+/**
  * Whether the current stack includes the traefik router (dev), which needs SSL certificates
  * and gives the project its URLs.
  */
@@ -683,8 +763,10 @@ function push(
         $command[] = $file;
     }
 
-    $command[] = '--set';
-    $command[] = '*.args.PHP_VERSION=' . $c['php_version'];
+    foreach (get_build_args($c) as $name => $value) {
+        $command[] = '--set';
+        $command[] = "*.args.{$name}={$value}";
+    }
 
     if ($dryRun) {
         $command[] = '--print';
